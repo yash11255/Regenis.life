@@ -389,22 +389,12 @@ export function generateItemListSchema(
       name: item.name,
       url: item.url,
       item: {
-        "@type": item.itemType || "Thing",
-        "@id": item.itemId || item.url,
+        "@type": "WebPage",
+        "@id": item.url,
         name: item.name,
         url: item.url,
         ...(item.description ? { description: item.description } : {}),
         ...(item.image ? { image: item.image } : {}),
-        ...(item.brand
-          ? { brand: { "@type": "Brand", name: item.brand } }
-          : {}),
-        ...(item.manufacturer
-          ? { manufacturer: { "@type": "Organization", name: item.manufacturer } }
-          : {}),
-        ...(item.countryOfOrigin
-          ? { countryOfOrigin: { "@type": "Country", name: item.countryOfOrigin } }
-          : {}),
-        ...(item.category ? { category: item.category } : {}),
       },
     })),
   };
