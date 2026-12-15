@@ -3,7 +3,7 @@ import { BUSINESS_IMAGE, BUSINESS_NAME, BUSINESS_URL } from "@/lib/business-conf
 import type { LDJsonSchema } from "@/lib/schema";
 
 const BACKEND_BASE_URL =
-  process.env.BLOG_API_BASE_URL || "https://seo-blog-backend-seven.vercel.app";
+  "https://seo-blog-backend.avengersxdeadpool.workers.dev";
 const SITE_ID = "regenis.life";
 
 export const BLOG_REVALIDATE_SECONDS = 60;
