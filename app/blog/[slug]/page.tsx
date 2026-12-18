@@ -155,7 +155,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           <BlogSidebar currentPostSlug={post.slug} latestPosts={latest.data} topics={post.tags || keywordsFor(post.keywords).slice(0, 6)} />
         </div>
       </article>
-      <BlogLeadPopup brand="Regenis Life" postTitle={post.title} whatsappNumber="919818764422" accent="#275b49" heading="Ask about this equipment" />
+      <BlogLeadPopup brand="Regenis Life" postTitle={post.title} whatsappNumber="919818764422" accent="#275b49" />
     </main>
   );
 }
