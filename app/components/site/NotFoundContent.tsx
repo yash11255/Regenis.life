@@ -30,6 +30,14 @@ export default function NotFoundContent() {
             View full catalog
             <ArrowUpRight size={14} />
           </Button>
+          <Button href="/" variant="quiet">
+            Homepage
+            <ArrowUpRight size={14} />
+          </Button>
+          <Button href="/contact" variant="quiet">
+            Contact team
+            <ArrowUpRight size={14} />
+          </Button>
         </div>
       </Container>
     </main>
