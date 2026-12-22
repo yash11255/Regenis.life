@@ -46,11 +46,96 @@ interface BlogListResponse {
   status: number;
 }
 
-const cleanText = (value = "") =>
+export interface ResolvedArticleDates {
+  publishedDate: Date | null;
+  modifiedDate: Date | null;
+  publishedIso: string | null;
+  modifiedIso: string | null;
+  publishedLabel: string | null;
+  modifiedLabel: string | null;
+  shortPublishedLabel: string | null;
+  shortModifiedLabel: string | null;
+  isUpdated: boolean;
+}
+
+const IST_TIME_ZONE = "Asia/Kolkata";
+
+const istCalendarDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: IST_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const longDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: IST_TIME_ZONE,
+});
+
+const shortDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: IST_TIME_ZONE,
+});
+
+export const parseValidDate = (raw?: string | null): Date | null => {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getIstDay = (date: Date): string => istCalendarDayFormatter.format(date);
+
+export const resolveArticleDates = (post: {
+  publishedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}): ResolvedArticleDates => {
+  const publishedDate = parseValidDate(post.publishedAt) ?? parseValidDate(post.createdAt);
+  const rawUpdated = parseValidDate(post.updatedAt);
+
+  const modifiedDate =
+    publishedDate && rawUpdated
+      ? rawUpdated.getTime() >= publishedDate.getTime()
+        ? rawUpdated
+        : publishedDate
+      : rawUpdated ?? publishedDate;
+
+  const isUpdated = Boolean(
+    publishedDate && modifiedDate && getIstDay(modifiedDate) > getIstDay(publishedDate)
+  );
+
+  return {
+    publishedDate,
+    modifiedDate,
+    publishedIso: publishedDate ? publishedDate.toISOString() : null,
+    modifiedIso: modifiedDate ? modifiedDate.toISOString() : null,
+    publishedLabel: publishedDate ? longDateFormatter.format(publishedDate) : null,
+    modifiedLabel: modifiedDate ? longDateFormatter.format(modifiedDate) : null,
+    shortPublishedLabel: publishedDate ? shortDateFormatter.format(publishedDate) : null,
+    shortModifiedLabel: modifiedDate ? shortDateFormatter.format(modifiedDate) : null,
+    isUpdated,
+  };
+};
+
+const decodeHtmlEntities = (value = "") =>
   value
-    .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&ndash;/gi, "\u2013")
+    .replace(/&mdash;/gi, "\u2014")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">");
+
+const cleanText = (value = "") =>
+  decodeHtmlEntities(value.replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 
@@ -160,11 +245,34 @@ export const fetchBlogBySlug = async (slug?: string) => {
 };
 
 export const fetchAllBlogSlugs = async () => {
-  const response = await fetchBlogPosts({ page: 1, limit: 1000 });
-  if (!response.success) return [];
+  const firstPage = await fetchBlogPosts({ page: 1, limit: 100 });
+  if (!firstPage.success) return [];
 
-  return response.data
-    .filter((post) => post?.slug)
+  const allPosts: BlogPost[] = [...firstPage.data];
+  const totalPages = Math.max(1, firstPage.totalPages || 1);
+
+  if (totalPages > 1) {
+    const remainingPages = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, index) =>
+        fetchBlogPosts({ page: index + 2, limit: 100 })
+      )
+    );
+    for (const pageRes of remainingPages) {
+      if (pageRes.success && Array.isArray(pageRes.data)) {
+        allPosts.push(...pageRes.data);
+      }
+    }
+  }
+
+  const seen = new Set<string>();
+  return allPosts
+    .filter((post) => {
+      if (!post?.slug) return false;
+      const slug = String(post.slug);
+      if (seen.has(slug)) return false;
+      seen.add(slug);
+      return true;
+    })
     .map((post) => ({
       slug: String(post.slug),
       updatedAt: post.updatedAt || post.publishedAt || post.createdAt || null,
@@ -214,10 +322,12 @@ export const countWords = (html = "") => {
 export const calculateReadingTime = (html = "") =>
   Math.max(1, Math.ceil(countWords(html) / 220));
 
-export const processBlogHtml = (html = "", title = "") => {
+export const processBlogHtml = (html = "", _title = "") => {
+  void _title;
   let safeHtml = stripSeoMetadataArtifacts(html);
 
   safeHtml = safeHtml.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
+  safeHtml = safeHtml.replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, "");
   safeHtml = safeHtml.replace(/<(?:iframe|object|embed|form|input|button|textarea|select|meta|link|base)\b[^>]*>[\s\S]*?<\/(?:iframe|object|embed|form|button|textarea|select)>/gi, "");
   safeHtml = safeHtml.replace(/<(?:iframe|object|embed|form|input|button|textarea|select|meta|link|base)\b[^>]*\/?\s*>/gi, "");
   safeHtml = safeHtml.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
@@ -225,12 +335,9 @@ export const processBlogHtml = (html = "", title = "") => {
   safeHtml = safeHtml.replace(/\s(?:href|src)\s*=\s*(["'])\s*javascript:[\s\S]*?\1/gi, "");
   safeHtml = safeHtml.replace(/<\/?article\b[^>]*>/gi, "");
 
-  if (title) {
-    const normalizedTitle = cleanText(title).toLowerCase();
-    safeHtml = safeHtml.replace(/^\s*<h1[^>]*>([\s\S]*?)<\/h1>/i, (match, inner) =>
-      cleanText(inner).toLowerCase() === normalizedTitle ? "" : match
-    );
-  }
+  // The page renders post.title as the single <h1>, so strip any leading <h1>
+  // at the very start of article body HTML even if suffix wording or entities differ.
+  safeHtml = safeHtml.replace(/^\s*<h1\b[^>]*>[\s\S]*?<\/h1>\s*/i, "");
 
   safeHtml = safeHtml.replace(/<h1\b([^>]*)>([\s\S]*?)<\/h1>/gi, "<h2$1>$2</h2>");
   safeHtml = safeHtml.replace(/<img\b([^>]*)>/gi, (_match, attrs) => {
@@ -368,7 +475,7 @@ export const buildBlogPostingSchema = ({
   readingTime: number;
 }): LDJsonSchema => {
   const url = absoluteUrl(path);
-  const published = post.publishedAt || post.createdAt;
+  const dates = resolveArticleDates(post);
   const keywords = Array.isArray(post.keywords)
     ? post.keywords
     : typeof post.keywords === "string"
@@ -383,8 +490,8 @@ export const buildBlogPostingSchema = ({
     name: post.title,
     description: post.metaDescription || post.excerpt || "",
     author: authorSchema(post),
-    ...(published ? { datePublished: published } : {}),
-    ...(post.updatedAt || published ? { dateModified: post.updatedAt || published } : {}),
+    ...(dates.publishedIso ? { datePublished: dates.publishedIso } : {}),
+    ...(dates.modifiedIso ? { dateModified: dates.modifiedIso } : {}),
     image: { "@type": "ImageObject", url: getPostImageUrl(post), caption: post.title },
     publisher: { "@id": `${BUSINESS_URL}/#organization` },
     mainEntityOfPage: { "@id": `${url}#webpage` },
@@ -414,20 +521,19 @@ export const buildBlogSchema = ({ posts, path }: { posts: BlogPost[]; path: stri
     : {}),
   publisher: { "@id": `${BUSINESS_URL}/#organization` },
   inLanguage: "en-IN",
-  blogPost: posts.map((post) => ({
-    "@type": "BlogPosting",
-    "@id": `${absoluteUrl(buildBlogPostPath(post.slug))}#blogposting`,
-    headline: post.metaTitle || post.title,
-    url: absoluteUrl(buildBlogPostPath(post.slug)),
-    image: getPostImageUrl(post),
-    ...(post.publishedAt || post.createdAt
-      ? { datePublished: post.publishedAt || post.createdAt }
-      : {}),
-    ...(post.updatedAt || post.publishedAt || post.createdAt
-      ? { dateModified: post.updatedAt || post.publishedAt || post.createdAt }
-      : {}),
-    author: authorSchema(post),
-  })),
+  blogPost: posts.map((post) => {
+    const dates = resolveArticleDates(post);
+    return {
+      "@type": "BlogPosting",
+      "@id": `${absoluteUrl(buildBlogPostPath(post.slug))}#blogposting`,
+      headline: post.metaTitle || post.title,
+      url: absoluteUrl(buildBlogPostPath(post.slug)),
+      image: getPostImageUrl(post),
+      ...(dates.publishedIso ? { datePublished: dates.publishedIso } : {}),
+      ...(dates.modifiedIso ? { dateModified: dates.modifiedIso } : {}),
+      author: authorSchema(post),
+    };
+  }),
 });
 
 export const buildBlogItemListSchema = ({
@@ -464,8 +570,10 @@ export const buildFaqSchema = (items: BlogFaqItem[], path: string): LDJsonSchema
   };
 };
 
-export const getDisplayDate = (post: BlogPost) =>
-  post.publishedAt || post.createdAt || post.updatedAt || null;
+export const getDisplayDate = (post: BlogPost) => {
+  const dates = resolveArticleDates(post);
+  return dates.publishedIso || dates.modifiedIso;
+};
 
 export const getAuthorName = (post: BlogPost) =>
   post.author?.trim() || `${BUSINESS_NAME} Editorial Team`;

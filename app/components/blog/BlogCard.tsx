@@ -1,26 +1,19 @@
 import Link from "next/link";
 import {
   calculateReadingTime,
-  getDisplayDate,
   getPostContent,
   getPostFeatureImage,
+  resolveArticleDates,
   type BlogPost,
 } from "@/lib/blog";
 import BlogImage from "./BlogImage";
 
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(value));
-
 export default function BlogCard({ post }: { post: BlogPost }) {
   const image = getPostFeatureImage(post);
-  const date = getDisplayDate(post);
+  const dates = resolveArticleDates(post);
   const content = getPostContent(post);
   const readingTime = content ? calculateReadingTime(content) : null;
+  const hasDate = Boolean(dates.publishedIso || dates.modifiedIso);
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] bg-raised shadow-[var(--shadow-raised)]">
@@ -33,9 +26,21 @@ export default function BlogCard({ post }: { post: BlogPost }) {
         />
       )}
       <div className="flex flex-1 flex-col p-6 md:p-7">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-ink-faint">
-          {date && <time dateTime={date}>{formatDate(date)}</time>}
-          {date && readingTime && <span aria-hidden>·</span>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-ink-faint">
+          {dates.isUpdated && dates.modifiedIso && dates.publishedIso ? (
+            <span>
+              Updated <time dateTime={dates.modifiedIso}>{dates.shortModifiedLabel}</time>
+              <span aria-hidden> · </span>
+              Published <time dateTime={dates.publishedIso}>{dates.shortPublishedLabel}</time>
+            </span>
+          ) : dates.publishedIso ? (
+            <time dateTime={dates.publishedIso}>{dates.shortPublishedLabel}</time>
+          ) : dates.modifiedIso ? (
+            <span>
+              Updated <time dateTime={dates.modifiedIso}>{dates.shortModifiedLabel}</time>
+            </span>
+          ) : null}
+          {hasDate && readingTime && <span aria-hidden>·</span>}
           {readingTime && <span>{readingTime} min read</span>}
         </div>
         <h2 className="mt-4 font-display text-[clamp(23px,2.4vw,31px)] font-light leading-[1.18] text-ink text-balance">

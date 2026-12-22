@@ -280,6 +280,7 @@ export interface WebPageSchemaParams {
   };
   about?: unknown;
   mainEntity?: unknown;
+  datePublished?: string;
   dateModified?: string;
   inLanguage?: string;
   speakable?: string[];
@@ -294,6 +295,7 @@ export function generateWebPageSchema(params: WebPageSchemaParams): LDJsonSchema
     url: params.url,
     description: params.description,
     inLanguage: params.inLanguage || "en-IN",
+    ...(params.datePublished ? { datePublished: params.datePublished } : {}),
     ...(params.dateModified ? { dateModified: params.dateModified } : {}),
   };
 

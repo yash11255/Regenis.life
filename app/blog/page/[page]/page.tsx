@@ -17,6 +17,8 @@ import { BUSINESS_NAME, BUSINESS_URL } from "@/lib/business-config";
 import { buildPageMetadata } from "@/lib/metadata";
 import { generateBreadcrumbSchema, generateWebPageSchema } from "@/lib/schema";
 
+export const revalidate = 60;
+
 interface BlogArchivePageProps {
   params: Promise<{ page: string }>;
 }

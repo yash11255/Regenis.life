@@ -18,22 +18,20 @@ import {
   fetchBlogBySlug,
   fetchBlogPosts,
   getAuthorName,
-  getDisplayDate,
   getPostContent,
   getPostFeatureImage,
   getPostImageUrl,
   processBlogHtml,
+  resolveArticleDates,
   stripBrandSuffix,
 } from "@/lib/blog";
 import { BUSINESS_NAME, BUSINESS_URL } from "@/lib/business-config";
 import { buildPageMetadata } from "@/lib/metadata";
 import { generateBreadcrumbSchema, generateWebPageSchema } from "@/lib/schema";
 
-interface BlogPostPageProps { params: Promise<{ slug: string }> }
+export const revalidate = 60;
 
-const formatDate = (value: string) => new Intl.DateTimeFormat("en-IN", {
-  day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata",
-}).format(new Date(value));
+interface BlogPostPageProps { params: Promise<{ slug: string }> }
 
 const keywordsFor = (value?: string[] | string) => Array.isArray(value)
   ? value
@@ -46,7 +44,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
   const { data: post } = await fetchBlogBySlug(slug);
-  if (!post) {
+  if (!post || !getPostContent(post).trim()) {
     return buildPageMetadata({
       title: "Insight Not Found",
       description: "The requested Regenis Life insight could not be found.",
@@ -57,8 +55,7 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
   const path = buildBlogPostPath(post.slug);
   const title = stripBrandSuffix(post.metaTitle || post.title);
   const description = post.metaDescription || post.excerpt || "An equipment planning insight from Regenis Life.";
-  const publishedTime = post.publishedAt || post.createdAt;
-  const modifiedTime = post.updatedAt || publishedTime;
+  const dates = resolveArticleDates(post);
   const image = getPostImageUrl(post);
   const authorName = getAuthorName(post);
 
@@ -67,8 +64,8 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
     description,
     canonicalPath: path,
     type: "article",
-    publishedTime,
-    modifiedTime,
+    publishedTime: dates.publishedIso ?? undefined,
+    modifiedTime: dates.modifiedIso ?? undefined,
     articleAuthors: [authorName],
     tags: post.tags,
     keywords: keywordsFor(post.keywords),
@@ -85,14 +82,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   ]);
   if (!post) notFound();
 
+  const content = getPostContent(post);
+  if (!content.trim()) notFound();
+
   const path = buildBlogPostPath(post.slug);
   const pageUrl = absoluteUrl(path);
-  const content = getPostContent(post);
   const { safeHtml, tableOfContents } = processBlogHtml(content, post.title);
   const faq = extractFaqItems(post, safeHtml);
   const wordCount = countWords(safeHtml);
   const readingTime = calculateReadingTime(safeHtml);
-  const displayDate = getDisplayDate(post);
+  const dates = resolveArticleDates(post);
   const description = post.metaDescription || post.excerpt || "An equipment planning insight from Regenis Life.";
   const featureImage = getPostFeatureImage(post);
   const schemas = [
@@ -103,7 +102,8 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       pageType: "WebPage",
       isPartOf: { name: BUSINESS_NAME, url: BUSINESS_URL },
       mainEntity: { "@id": `${pageUrl}#blogposting` },
-      dateModified: post.updatedAt || post.publishedAt || post.createdAt,
+      datePublished: dates.publishedIso ?? undefined,
+      dateModified: dates.modifiedIso ?? undefined,
       speakable: ["h1", "[data-speakable]"],
     }),
     generateBreadcrumbSchema([
@@ -128,7 +128,32 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             {description && <p data-speakable className="mt-7 max-w-[760px] text-[17px] font-light leading-8 text-ink-muted md:text-[19px]">{description}</p>}
             <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-ink-faint">
               <span>By {getAuthorName(post)}</span>
-              {displayDate && <><span aria-hidden>·</span><time dateTime={displayDate}>{formatDate(displayDate)}</time></>}
+              {dates.isUpdated && dates.modifiedIso && dates.publishedIso ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="font-medium text-ink-muted">
+                    Updated on <time dateTime={dates.modifiedIso}>{dates.modifiedLabel}</time>
+                  </span>
+                  <span aria-hidden>·</span>
+                  <span>
+                    Originally published on <time dateTime={dates.publishedIso}>{dates.publishedLabel}</time>
+                  </span>
+                </>
+              ) : dates.publishedIso ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    Published on <time dateTime={dates.publishedIso}>{dates.publishedLabel}</time>
+                  </span>
+                </>
+              ) : dates.modifiedIso ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="font-medium text-ink-muted">
+                    Updated on <time dateTime={dates.modifiedIso}>{dates.modifiedLabel}</time>
+                  </span>
+                </>
+              ) : null}
               <span aria-hidden>·</span><span>{readingTime} min read</span>
             </div>
           </div>

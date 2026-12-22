@@ -2,7 +2,7 @@ import { BUSINESS_URL } from "@/lib/business-config";
 import { SEO_LAST_MODIFIED } from "@/lib/seo-content";
 import { visibleEquipment } from "../data/equipment";
 import { CATEGORIES } from "../data/categories";
-import { fetchAllBlogSlugs, fetchBlogPaginationParams } from "@/lib/blog";
+import { fetchAllBlogSlugs, parseValidDate } from "@/lib/blog";
 
 const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
 
@@ -25,7 +25,7 @@ function imageXml(image: string) {
 
 function urlXml(
   loc: string,
-  opts: { changefreq?: string; priority?: string; extra?: string; lastmod?: string } = {}
+  opts: { changefreq?: string; priority?: string; extra?: string; lastmod?: string | null } = {}
 ) {
   const {
     changefreq = "monthly",
@@ -33,9 +33,9 @@ function urlXml(
     extra = "",
     lastmod = SEO_LAST_MODIFIED,
   } = opts;
+  const lastmodLine = lastmod ? `\n  <lastmod>${escapeXml(lastmod)}</lastmod>` : "";
   return `<url>
-  <loc>${escapeXml(loc)}</loc>
-  <lastmod>${escapeXml(lastmod)}</lastmod>
+  <loc>${escapeXml(loc)}</loc>${lastmodLine}
   <changefreq>${changefreq}</changefreq>
   <priority>${priority}</priority>${extra ? `\n  ${extra}` : ""}
 </url>`;
@@ -45,10 +45,29 @@ export const dynamic = "force-static";
 export const revalidate = 3600;
 
 export async function GET() {
-  const [blogPosts, blogPages] = await Promise.all([
-    fetchAllBlogSlugs(),
-    fetchBlogPaginationParams(),
-  ]);
+  const blogPosts = await fetchAllBlogSlugs();
+
+  const latestBlogDate = blogPosts.reduce<Date | null>((latest, { updatedAt }) => {
+    const validUpdated = parseValidDate(updatedAt);
+    if (!validUpdated) return latest;
+    return !latest || validUpdated.getTime() > latest.getTime() ? validUpdated : latest;
+  }, null);
+
+  const blogPostUrls = blogPosts
+    .map(({ slug, updatedAt }) => {
+      const validUpdated = parseValidDate(updatedAt);
+      return urlXml(`${BUSINESS_URL}/blog/${slug}`, {
+        changefreq: "monthly",
+        priority: "0.7",
+        lastmod: validUpdated ? validUpdated.toISOString() : null,
+      });
+    })
+    .join("\n");
+
+  const blogIndexLastmod = latestBlogDate
+    ? latestBlogDate.toISOString()
+    : SEO_LAST_MODIFIED;
+
   const staticUrls = [
     urlXml(BUSINESS_URL, {
       changefreq: "weekly",
@@ -62,7 +81,11 @@ export async function GET() {
     urlXml(`${BUSINESS_URL}/equipment/all`, { changefreq: "weekly", priority: "0.8" }),
     urlXml(`${BUSINESS_URL}/about`, { changefreq: "monthly", priority: "0.6" }),
     urlXml(`${BUSINESS_URL}/contact`, { changefreq: "monthly", priority: "0.6" }),
-    urlXml(`${BUSINESS_URL}/blog`, { changefreq: "weekly", priority: "0.8" }),
+    urlXml(`${BUSINESS_URL}/blog`, {
+      changefreq: "weekly",
+      priority: "0.8",
+      lastmod: blogIndexLastmod,
+    }),
     urlXml(`${BUSINESS_URL}/privacy`, {
       changefreq: "yearly",
       priority: "0.3",
@@ -97,28 +120,7 @@ export async function GET() {
     )
     .join("\n");
 
-  const blogPageUrls = blogPages
-    .map(({ page }) =>
-      urlXml(`${BUSINESS_URL}/blog/page/${page}`, {
-        changefreq: "weekly",
-        priority: "0.5",
-      })
-    )
-    .join("\n");
-
-  const blogPostUrls = blogPosts
-    .map(({ slug, updatedAt }) =>
-      urlXml(`${BUSINESS_URL}/blog/${slug}`, {
-        changefreq: "monthly",
-        priority: "0.7",
-        ...(updatedAt ? { lastmod: updatedAt } : {}),
-      })
-    )
-    .join("\n");
-
-  const parts = [staticUrls, categoryUrls, productUrls, blogPageUrls, blogPostUrls].filter(
-    Boolean
-  );
+  const parts = [staticUrls, categoryUrls, productUrls, blogPostUrls].filter(Boolean);
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
