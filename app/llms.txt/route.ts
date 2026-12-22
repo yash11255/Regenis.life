@@ -5,7 +5,6 @@ import {
   BUSINESS_NAME,
   BUSINESS_PHONE,
   BUSINESS_URL,
-  BUSINESS_WHATSAPP,
 } from "@/lib/business-config";
 import { fetchBlogPosts } from "@/lib/blog";
 import { parseManufacturerInfo } from "@/lib/schema";
@@ -78,8 +77,7 @@ export async function GET() {
     "## Organization & contact",
     `- Primary market: India`,
     `- Email: ${BUSINESS_EMAIL[0]}`,
-    ...(BUSINESS_PHONE[0] ? [`- Phone: ${BUSINESS_PHONE[0]}`] : []),
-    `- WhatsApp: ${BUSINESS_WHATSAPP}`,
+    ...(BUSINESS_PHONE[0] ? [`- Phone / WhatsApp: ${BUSINESS_PHONE[0]}`] : []),
     `- Website: ${BUSINESS_URL}`,
     "",
     "## Primary pages",
