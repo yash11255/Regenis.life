@@ -13,6 +13,8 @@ export const BUSINESS_IMAGE = `${BUSINESS_URL}/Regenis.png`;
 
 export const BUSINESS_EMAIL = ["hello@regenis.life"];
 export const BUSINESS_PHONE = ["+91 98187 64422"];
+export const BUSINESS_WHATSAPP = "+91 98184 43022";
+export const BUSINESS_WHATSAPP_DIGITS = "919818443022";
 export const BUSINESS_LINKEDIN_URL = "https://www.linkedin.com/company/regenis-life/";
 export const BUSINESS_INSTAGRAM_URL = "https://www.instagram.com/regenis.life/";
 

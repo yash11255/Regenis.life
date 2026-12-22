@@ -1,4 +1,4 @@
-import { BUSINESS_PHONE } from "@/lib/business-config";
+import { BUSINESS_WHATSAPP_DIGITS } from "@/lib/business-config";
 
 export type LeadFormType = "Equipment Inquiry" | "Contact Form" | "Newsletter Signup";
 
@@ -10,7 +10,7 @@ export async function submitLead(formType: LeadFormType, data: Record<string, st
     .filter(([, value]) => value.trim())
     .map(([key, value]) => `*${key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase())}:* ${value.trim()}`);
   const message = [`*Regenis Life — ${formType}*`, ...fields, `*Page:* ${window.location.href}`].join("\n");
-  const number = BUSINESS_PHONE[0]?.replace(/\D/g, "");
+  const number = BUSINESS_WHATSAPP_DIGITS.replace(/\D/g, "");
   if (!number) return false;
 
   const url = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
